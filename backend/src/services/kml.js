@@ -67,15 +67,40 @@ function towerLabelFrom(block) {
   return firstMatch(block, PAIR('name')) || '';
 }
 
-// Reduce a tower label to its numeric identity: "Tower 546" -> "546",
+// Reduce a tower label to its identity: "Tower 546" -> "546",
 // "T0515" -> "515". Leading zeros are stripped so the same physical tower
 // matches across exports that pad differently ("T0546" vs "Tower 546") —
 // without this, a re-upload would drop every tower and re-add it as new,
 // orphaning its capture history.
+//
+// A single trailing letter is part of the identity: "AP-1A", "AP7A" are
+// separate towers inserted after AP-1 / AP7 (a line re-route adds them
+// without renumbering), so "AP-1A" -> "1A". Dropping the letter collapsed
+// AP-1, AP-1A … AP-1G into one tower "1". A run of letters ("12AB",
+// "546 Tower") is not a suffix and is ignored.
+const LABEL = /(\d+)(?:\s*\/\s*(\d+))?([A-Za-z](?![A-Za-z]))?/;
+
 export function towerNumberFrom(label) {
-  const m = stripCdata(label).match(/\d+/);
+  const m = stripCdata(label).match(LABEL);
   if (!m) return null;
-  return m[0].replace(/^0+(?=\d)/, '');
+  const base = m[1].replace(/^0+(?=\d)/, '');
+  // "N/M" is resolved by parseKml, which can see the whole file.
+  return m[2] !== undefined ? base : base + (m[3] ? m[3].toUpperCase() : '');
+}
+
+// Line order for tower identities: 1, 1A, 1B, 2, … 164, 164/2, 166.
+export function compareTowerNumbers(a, b) {
+  const na = parseInt(a, 10);
+  const nb = parseInt(b, 10);
+  if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+  return String(a).localeCompare(String(b), undefined, { numeric: true });
+}
+
+// "N/M" (e.g. "2/1", "AP164/2") -> { base: "N", sub: "M" }, else null.
+function subNumberOf(label) {
+  const m = stripCdata(label).match(LABEL);
+  if (!m || m[2] === undefined) return null;
+  return { base: m[1].replace(/^0+(?=\d)/, ''), sub: m[2].replace(/^0+(?=\d)/, '') };
 }
 
 export function parseKml(kml) {
@@ -91,16 +116,32 @@ export function parseKml(kml) {
 
   // --- Towers: every Placemark that carries a Point ---
   const placemarks = kml.split(OPEN('Placemark')).slice(1);
-  const seen = new Set();
-
+  const points = [];
   for (const block of placemarks) {
     const pointCoords = firstMatch(
       block,
       /<(?:\w+:)?Point\b[^>]*>[\s\S]*?<(?:\w+:)?coordinates\b[^>]*>([\s\S]*?)<\/(?:\w+:)?coordinates>/i
     );
     if (!pointCoords) continue; // not a tower (e.g. the LineString placemark)
+    points.push({ label: towerLabelFrom(block), pointCoords });
+  }
 
-    const number = towerNumberFrom(towerLabelFrom(block));
+  // "N/M" labels mean different things in different schedules. When the file
+  // labels every location that way ("2/0", "2/1", … with no plain "2") the
+  // project tracks one tower per N, so they collapse to "N" — first wins.
+  // But when a plain "N" is also present ("AP164" and "AP164/2"), "N/M" is a
+  // separate tower and collapsing it would silently drop it, so it keeps
+  // its full "N/M" identity.
+  const plainNumbers = new Set(
+    points.filter((p) => !subNumberOf(p.label)).map((p) => towerNumberFrom(p.label))
+  );
+
+  const seen = new Set();
+  for (const { label, pointCoords } of points) {
+    const sub = subNumberOf(label);
+    const number = sub && plainNumbers.has(sub.base)
+      ? `${sub.base}/${sub.sub}`
+      : towerNumberFrom(label);
     if (!number || seen.has(number)) continue;
 
     const [pair] = parseCoordBlob(pointCoords);
@@ -117,7 +158,7 @@ export function parseKml(kml) {
   // its own — a real LineString always wins.
   if (!result.route.length && result.towers.length > 1) {
     result.route = [...result.towers]
-      .sort((a, b) => Number(a.number) - Number(b.number))
+      .sort((a, b) => compareTowerNumbers(a.number, b.number))
       .map((t) => [t.lat, t.lng]);
   }
 

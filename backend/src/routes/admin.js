@@ -9,7 +9,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { buildDashboard } from '../services/analytics.js';
 import { previewKml, applyKmlToProject } from '../services/kmlSync.js';
 import { notifyProjectUpdate, broadcastOnMutation } from '../services/socket.js';
-import { collectReverts, towerEventsFor } from '../services/towerEvents.js';
+import { collectReverts, towerEventsFor, towersInRange } from '../services/towerEvents.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -396,25 +396,16 @@ router.get('/projects/:id/towers-range', async (req, res) => {
       return res.status(400).json({ error: 'Range too large (max 1000 towers)' });
     }
 
-    const existing = await Tower.find({
-      project: projectId,
-      number: { $in: Array.from({ length: to - from + 1 }, (_, i) => String(from + i)) },
-    }).lean();
-    const byNumber = new Map(existing.map((t) => [t.number, t]));
-
-    const rows = [];
-    for (let n = from; n <= to; n += 1) {
-      const t = byNumber.get(String(n));
-      rows.push({
-        number: String(n),
-        dataCapture: t?.captured || false,
-        dataUpload: t?.uploaded || false,
-        issueReplace: t?.issueReplace || false,
-        issueNote: t?.notes || '',
-        alreadyCaptured: t?.captured || false,
-        alreadyUploaded: t?.uploaded || false,
-      });
-    }
+    const towers = await towersInRange(projectId, from, to, 'captured uploaded issueReplace notes');
+    const rows = towers.map((t) => ({
+      number: t.number,
+      dataCapture: t.captured || false,
+      dataUpload: t.uploaded || false,
+      issueReplace: t.issueReplace || false,
+      issueNote: t.notes || '',
+      alreadyCaptured: t.captured || false,
+      alreadyUploaded: t.uploaded || false,
+    }));
     res.json({ rows });
   } catch (err) {
     console.error('GET /projects/:id/towers-range error:', err);

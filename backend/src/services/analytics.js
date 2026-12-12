@@ -2,6 +2,7 @@ import Tower from '../models/Tower.js';
 import DailyLog from '../models/DailyLog.js';
 import TowerEvent from '../models/TowerEvent.js';
 import Project from '../models/Project.js';
+import { compareTowerNumbers } from './kml.js';
 
 const dayKey = (d) => {
   const dt = new Date(d);
@@ -152,12 +153,13 @@ export async function buildDashboard(projectId) {
     if (!dateVal) return;
     const k = dayKey(dateVal);
     if (!dailyMap.has(k)) {
-      dailyMap.set(k, { date: k, captured: 0, uploaded: 0, capturedNumbers: [], uploadedNumbers: [], nonWorking: false });
+      dailyMap.set(k, { date: k, captured: 0, uploaded: 0, capturedNumbers: [], uploadedNumbers: [], capturedLabels: [], uploadedLabels: [], nonWorking: false });
     }
     const entry = dailyMap.get(k);
     entry[field] += 1;
     const n = parseInt(towerNum, 10);
     if (!isNaN(n)) entry[`${field}Numbers`].push(n);
+    entry[`${field}Labels`].push(String(towerNum));
   };
   const captureDate = (t) => lastDone.capture.get(t.number) || t.capturedAt;
   const uploadDate = (t) => lastDone.upload.get(t.number) || t.uploadedAt;
@@ -168,7 +170,7 @@ export async function buildDashboard(projectId) {
   nonWorkingLogs.forEach((l) => {
     const k = dayKey(l.date);
     if (!dailyMap.has(k)) {
-      dailyMap.set(k, { date: k, captured: 0, uploaded: 0, capturedNumbers: [], uploadedNumbers: [], nonWorking: true, nonWorkingNote: l.note || '' });
+      dailyMap.set(k, { date: k, captured: 0, uploaded: 0, capturedNumbers: [], uploadedNumbers: [], capturedLabels: [], uploadedLabels: [], nonWorking: true, nonWorkingNote: l.note || '' });
     } else {
       dailyMap.get(k).nonWorking = true;
     }
@@ -183,25 +185,45 @@ export async function buildDashboard(projectId) {
   // tooltip shows the real towers instead of a min-max span that swallows
   // gaps (e.g. captured 2 & 5 on the same day used to render as "Towers 2-5",
   // implying 3 and 4 were done too).
-  const compactRanges = (nums) => {
-    const sorted = [...new Set(nums)].sort((a, b) => a - b);
-    if (!sorted.length) return '';
-    const parts = [];
-    let start = sorted[0];
-    let prev = sorted[0];
-    for (let i = 1; i < sorted.length; i += 1) {
-      const n = sorted[i];
-      if (n === prev + 1) { prev = n; continue; }
-      parts.push(start === prev ? `${start}` : `${start}-${prev}`);
-      start = n; prev = n;
+  //
+  // Labels with a suffix ("1A", "164/2") sit between whole numbers on the
+  // line: one inside a run ("1-2" covers 1A…1G) is absorbed into it, any
+  // other is listed by its own label, so "1A" alone never reads as "1".
+  const compactRanges = (labels) => {
+    const unique = [...new Set(labels)];
+    const sorted = unique
+      .filter((l) => /^\d+$/.test(l))
+      .map(Number)
+      .sort((a, b) => a - b);
+    const runs = [];
+    if (sorted.length) {
+      let start = sorted[0];
+      let prev = sorted[0];
+      for (let i = 1; i < sorted.length; i += 1) {
+        const n = sorted[i];
+        if (n === prev + 1) { prev = n; continue; }
+        runs.push([start, prev]);
+        start = n; prev = n;
+      }
+      runs.push([start, prev]);
     }
-    parts.push(start === prev ? `${start}` : `${start}-${prev}`);
-    return parts.join(', ');
+    const parts = runs.map(([a, b]) => ({ key: String(a), text: a === b ? `${a}` : `${a}-${b}` }));
+    unique
+      .filter((l) => !/^\d+$/.test(l))
+      .forEach((l) => {
+        const n = parseInt(l, 10);
+        if (runs.some(([a, b]) => n >= a && n < b)) return;
+        parts.push({ key: l, text: l });
+      });
+    return parts
+      .sort((x, y) => compareTowerNumbers(x.key, y.key))
+      .map((p) => p.text)
+      .join(', ');
   };
 
   const dailyActivity = [...dailyMap.values()]
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map((d) => {
+    .map(({ capturedLabels, uploadedLabels, ...d }) => {
       const merged = [...d.capturedNumbers, ...d.uploadedNumbers];
       const min = merged.length ? Math.min(...merged) : null;
       const max = merged.length ? Math.max(...merged) : null;
@@ -212,8 +234,8 @@ export async function buildDashboard(projectId) {
           : min != null
             ? min === max ? `T${min}` : `T${min}–T${max}`
             : d.date,
-        capturedTowerLabel: compactRanges(d.capturedNumbers),
-        uploadedTowerLabel: compactRanges(d.uploadedNumbers),
+        capturedTowerLabel: compactRanges(capturedLabels),
+        uploadedTowerLabel: compactRanges(uploadedLabels),
       };
     });
 

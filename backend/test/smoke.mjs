@@ -141,6 +141,24 @@ try {
   // Range validation
   check('invalid range rejected', (await get(`/pilot/towers/${project._id}?from=9&to=2`, pilotLogin.token)).status === 400);
 
+  // Suffixed towers (AP-1A …) are listed inside a whole-number range, and a
+  // gap in the schedule (no tower 3) is not offered as a row.
+  const lineB = await Project.create({ name: 'Line B', client: client._id, totalTowers: 5 });
+  await Tower.insertMany(['1', '1A', '1B', '2', '4'].map((number) => ({ project: lineB._id, number })));
+  const bRows = await (await get(`/pilot/towers/${lineB._id}?from=1&to=4`, pilotLogin.token)).json();
+  check('pilot range includes suffixed towers, skips gaps',
+    bRows.rows?.map((r) => r.number).join(',') === '1,1A,1B,2,4');
+  const bAdmin = await (await get(`/admin/projects/${lineB._id}/towers-range?from=1&to=1`, adminLogin.token)).json();
+  check('admin range includes suffixed towers', bAdmin.rows?.map((r) => r.number).join(',') === '1,1A,1B');
+  const bSave = await (await post('/pilot/data-update', {
+    projectId: lineB._id, date: '2026-08-10',
+    rows: [{ number: '1A', dataCapture: true, dataUpload: false, issueReplace: false }],
+  }, pilotLogin.token)).json();
+  check('pilot can save a suffixed tower', bSave.updated === 1);
+  const bDash = await (await get(`/client/dashboard/${lineB._id}?key=TWR-DEMO1234`)).json();
+  const bDay = bDash.dailyActivity?.find((d) => d.date === '2026-08-10');
+  check('activity tooltip names the suffixed tower', bDay?.capturedTowerLabel === '1A');
+
   // Pilot corrects a tower number after Start Day is already locked in
   const startDay2 = await (
     await post(

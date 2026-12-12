@@ -7,7 +7,7 @@ import User from '../models/User.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { uploadImage } from '../services/cloudinary.js';
 import { notifyProjectUpdate, broadcastOnMutation } from '../services/socket.js';
-import { collectReverts, towerEventsFor, activeTowerRanges } from '../services/towerEvents.js';
+import { collectReverts, towerEventsFor, activeTowerRanges, towersInRange } from '../services/towerEvents.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('pilot'));
@@ -266,24 +266,15 @@ router.get('/towers/:projectId', async (req, res) => {
       });
     }
 
-    const existing = await Tower.find({
-      project: projectId,
-      number: { $in: Array.from({ length: to - from + 1 }, (_, i) => String(from + i)) },
-    }).lean();
-    const byNumber = new Map(existing.map((t) => [t.number, t]));
-
-    const rows = [];
-    for (let n = from; n <= to; n += 1) {
-      const t = byNumber.get(String(n));
-      rows.push({
-        number: String(n),
-        dataCapture: t?.captured || false,
-        dataUpload: t?.uploaded || false,
-        issueReplace: t?.issueReplace || false,
-        alreadyCaptured: t?.captured || false,
-        alreadyUploaded: t?.uploaded || false,
-      });
-    }
+    const towers = await towersInRange(projectId, from, to, 'captured uploaded issueReplace');
+    const rows = towers.map((t) => ({
+      number: t.number,
+      dataCapture: t.captured || false,
+      dataUpload: t.uploaded || false,
+      issueReplace: t.issueReplace || false,
+      alreadyCaptured: t.captured || false,
+      alreadyUploaded: t.uploaded || false,
+    }));
     res.json({ rows });
   } catch (err) {
     console.error('GET /towers error:', err);

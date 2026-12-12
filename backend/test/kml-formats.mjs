@@ -107,7 +107,28 @@ check('non-string input is handled', parseKml(null).towers.length === 0);
 // --- Number normalisation: the key to matching across export formats ---
 check('towerNumberFrom: "Tower 546" -> 546', towerNumberFrom('Tower 546') === '546');
 check('towerNumberFrom: "T0515" -> 515', towerNumberFrom('T0515') === '515');
-check('towerNumberFrom: "T-12A" -> 12', towerNumberFrom('T-12A') === '12');
+check('towerNumberFrom: "T-12A" -> 12A (letter suffix is a separate tower)', towerNumberFrom('T-12A') === '12A');
+check('towerNumberFrom: "AP7a" -> 7A', towerNumberFrom('AP7a') === '7A');
+check('towerNumberFrom: "AP-01B" -> 1B', towerNumberFrom('AP-01B') === '1B');
+check('towerNumberFrom: "Tower 12AB" -> 12 (a word is not a suffix)', towerNumberFrom('Tower 12AB') === '12');
+check('towerNumberFrom: "546 Tower" -> 546', towerNumberFrom('546 Tower') === '546');
+
+// --- Suffixed tension towers (BW-DS style): AP-1, AP-1A … must all survive ---
+const pm = (name, lng) => `<Placemark><name>${name}</name><Point><coordinates>${lng},26,0</coordinates></Point></Placemark>`;
+const apStyle = parseKml(`<kml><Document>
+  ${pm('AP-1', 74.1)}${pm('AP-1A', 74.2)}${pm('AP-1B', 74.3)}${pm('AP-2', 74.4)}
+  ${pm('AP7A', 74.5)}${pm('AP122/0', 74.6)}${pm('AP164', 74.7)}${pm('AP164/2', 74.8)}${pm('Beawar Gantry', 74.9)}
+</Document></kml>`);
+check('AP: suffixed towers are not merged into their base number',
+  apStyle.towers.map((t) => t.number).join(',') === '1,1A,1B,2,7A,122,164,164/2');
+check('AP: auto-route follows line order with suffixes', apStyle.route.map(([, lng]) => lng).join(',') === '74.1,74.2,74.3,74.4,74.5,74.6,74.7,74.8');
+
+// --- Koppal style: every location is "N/M" with no plain "N" -> one tower per N ---
+const koppal = parseKml(`<kml><Document>
+  ${pm('2/0', 1)}${pm('2/1', 2)}${pm('2/2', 3)}${pm('3/0', 4)}${pm('Gantry-1', 5)}
+</Document></kml>`);
+check('N/M without a plain N still collapses to N (first wins)',
+  koppal.towers.map((t) => `${t.number}@${t.lng}`).join(',') === '2@1,3@4,1@5');
 check('towerNumberFrom: "0" stays "0"', towerNumberFrom('0') === '0');
 check('towerNumberFrom: no digits -> null', towerNumberFrom('Substation') === null);
 

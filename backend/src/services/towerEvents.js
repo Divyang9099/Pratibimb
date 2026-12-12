@@ -1,5 +1,28 @@
 import mongoose from 'mongoose';
 import Tower from '../models/Tower.js';
+import { compareTowerNumbers } from './kml.js';
+
+// The towers a Data Update "From–To" range covers, in line order. From/To
+// are whole numbers, but a line's towers need not be: "From 1 To 2" on a
+// route with AP-1, AP-1A … AP-1G, AP-2 must list all nine. So a tower is in
+// range when the whole-number part of its label is. Numbers inside the range
+// that the project has no tower for (a gap in the schedule, e.g. no AP45) are
+// left out — listing them would let a tick create a phantom tower. A project
+// with no towers at all yet falls back to plain 1…N rows, as before.
+export async function towersInRange(projectId, from, to, select = '') {
+  const towers = await Tower.find({ project: projectId })
+    .select(`number ${select}`.trim())
+    .lean();
+  if (!towers.length) {
+    return Array.from({ length: to - from + 1 }, (_, i) => ({ number: String(from + i) }));
+  }
+  return towers
+    .filter((t) => {
+      const n = parseInt(t.number, 10);
+      return !Number.isNaN(n) && n >= from && n <= to;
+    })
+    .sort((a, b) => compareTowerNumbers(a.number, b.number));
+}
 
 const ACTIONS = [
   { action: 'capture', field: 'dataCapture', prevField: 'captured', noteField: 'captureRevertNote' },
