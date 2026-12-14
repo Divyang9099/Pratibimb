@@ -348,10 +348,19 @@ export async function buildDashboard(projectId) {
         // case looks like data went missing.
         stale: stale || excluded,
         excluded,
+        // With Data Processing on, green means fully done (processed) and
+        // uploaded-but-not-processed becomes amber. With it off, green stays
+        // captured & uploaded, exactly as before the module existed.
         status: stale || excluded
           ? 'grey'
-          : processingEnabled && t.processed
-          ? 'blue'
+          : processingEnabled
+          ? t.processed
+            ? 'green'
+            : t.captured && t.uploaded
+            ? 'amber'
+            : t.captured
+            ? 'yellow'
+            : 'red'
           : t.captured && t.uploaded
           ? 'green'
           : t.captured

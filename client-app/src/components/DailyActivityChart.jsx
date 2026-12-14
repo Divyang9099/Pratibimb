@@ -9,6 +9,7 @@ import {
   Tooltip,
   Legend,
 } from 'recharts';
+import { paletteFor } from '../palette.js';
 
 // "2026-06-12" -> "12 Jun"
 function fmtDate(dateStr) {
@@ -59,6 +60,7 @@ function CustomTooltip({ active, payload }) {
 }
 
 export default function DailyActivityChart({ data, processingEnabled = false }) {
+  const C = paletteFor(processingEnabled);
   return (
     <div className="panel">
       <div className="panel-title">Daily Activity</div>
@@ -76,20 +78,20 @@ export default function DailyActivityChart({ data, processingEnabled = false }) 
           <YAxis allowDecimals={false} fontSize={11} />
           <Tooltip content={<CustomTooltip />} />
           <Legend />
-          <Bar dataKey="captured" name="Captured" fill="#22c55e" radius={[3, 3, 0, 0]}>
+          <Bar dataKey="captured" name="Captured" fill={C.captured} radius={[3, 3, 0, 0]}>
             {data.map((entry, i) => (
-              <Cell key={i} fill={entry.nonWorking ? '#cbd5e1' : '#22c55e'} />
+              <Cell key={i} fill={entry.nonWorking ? '#cbd5e1' : C.captured} />
             ))}
           </Bar>
-          <Bar dataKey="uploaded" name="Uploaded" fill="#3b82f6" radius={[3, 3, 0, 0]}>
+          <Bar dataKey="uploaded" name="Uploaded" fill={C.uploaded} radius={[3, 3, 0, 0]}>
             {data.map((entry, i) => (
-              <Cell key={i} fill={entry.nonWorking ? '#e2e8f0' : '#3b82f6'} />
+              <Cell key={i} fill={entry.nonWorking ? '#e2e8f0' : C.uploaded} />
             ))}
           </Bar>
           {processingEnabled && (
-            <Bar dataKey="processed" name="Processed" fill="#4f46e5" radius={[3, 3, 0, 0]}>
+            <Bar dataKey="processed" name="Processed" fill={C.processed} radius={[3, 3, 0, 0]}>
               {data.map((entry, i) => (
-                <Cell key={i} fill={entry.nonWorking ? '#e2e8f0' : '#4f46e5'} />
+                <Cell key={i} fill={entry.nonWorking ? '#e2e8f0' : C.processed} />
               ))}
             </Bar>
           )}

@@ -8,6 +8,7 @@ import {
   Tooltip,
   Legend,
 } from 'recharts';
+import { paletteFor } from '../palette.js';
 
 // "2026-06-12" -> "12 Jun"
 function fmtDate(dateStr) {
@@ -19,6 +20,7 @@ function fmtDate(dateStr) {
 
 // Cumulative capture vs upload (and processing, when enabled) over time.
 export default function CommunicationChart({ data, processingEnabled = false }) {
+  const C = paletteFor(processingEnabled);
   return (
     <div className="panel">
       <div className="panel-title">
@@ -45,7 +47,7 @@ export default function CommunicationChart({ data, processingEnabled = false }) 
             type="monotone"
             dataKey="capture"
             name="Captured"
-            stroke="#22c55e"
+            stroke={C.captured}
             strokeWidth={2}
             dot={false}
           />
@@ -53,7 +55,7 @@ export default function CommunicationChart({ data, processingEnabled = false }) 
             type="monotone"
             dataKey="upload"
             name="Uploaded"
-            stroke="#3b82f6"
+            stroke={C.uploaded}
             strokeWidth={2}
             strokeDasharray="6 4"
             dot={false}
@@ -63,7 +65,7 @@ export default function CommunicationChart({ data, processingEnabled = false }) 
               type="monotone"
               dataKey="process"
               name="Processed"
-              stroke="#4f46e5"
+              stroke={C.processed}
               strokeWidth={2}
               strokeDasharray="2 3"
               dot={false}

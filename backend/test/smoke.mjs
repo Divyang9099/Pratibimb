@@ -176,6 +176,8 @@ try {
 
   let cd = await cDash();
   check('processing off: client sees no processing KPI', cd.kpi.processing === undefined && cd.project.processingEnabled === false);
+  check('processing off: map colours unchanged (uploaded green, captured yellow)',
+    cd.towers.find((t) => t.number === '1')?.status === 'green' && cd.towers.find((t) => t.number === '4')?.status === 'yellow');
   check('processing off: no processing line/prediction', cd.prediction.dailyProcessAvg === undefined);
   check('processing off: save is refused', (await proc([{ number: '1', processed: true }])).status === 400);
 
@@ -201,7 +203,10 @@ try {
   cd = await cDash();
   const cDay = cd.dailyActivity.find((d) => d.date === '2026-08-11');
   check('client KPI shows 2 of 4 processed (50%)', cd.kpi.processing?.done === 2 && cd.kpi.processing?.pct === 50 && cd.kpi.processing?.pending === 2);
-  check('processed tower is blue on the map', cd.towers.find((t) => t.number === '1')?.status === 'blue');
+  const statusOf = (n) => cd.towers.find((t) => t.number === n)?.status;
+  check('processing on: processed tower is green', statusOf('1') === 'green');
+  check('processing on: uploaded, not processed is amber', statusOf('3') === 'amber');
+  check('processing on: captured, not uploaded is yellow', statusOf('4') === 'yellow');
   check('daily activity counts processing on its date', cDay?.processed === 2 && cDay?.processedTowerLabel === '1-2');
   check('re-save did not re-date processing', !cd.dailyActivity.some((d) => d.date === '2026-08-12'));
   check('cumulative chart has a processing line', cd.communication.at(-1)?.process === 2);

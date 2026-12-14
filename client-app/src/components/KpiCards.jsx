@@ -1,3 +1,5 @@
+import { paletteFor } from '../palette.js';
+
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
@@ -5,6 +7,7 @@ const fmtDate = (d) =>
 // Processing card only exists when the module is enabled for the project.
 export default function KpiCards({ kpi }) {
   const { totalTower, capture, upload, processing, acquisition } = kpi;
+  const C = paletteFor(!!processing);
 
   return (
     <div className={`kpi-row${processing ? ' five' : ''}`}>
@@ -24,7 +27,7 @@ export default function KpiCards({ kpi }) {
           <span className="pending">Pending {capture.pending}</span>
         </div>
         <div className="bar">
-          <div className="bar-fill green" style={{ width: `${capture.pct}%` }} />
+          <div className="bar-fill" style={{ width: `${capture.pct}%`, background: C.captured }} />
         </div>
       </div>
 
@@ -39,7 +42,7 @@ export default function KpiCards({ kpi }) {
           <span className="pending">Pending {upload.pending}</span>
         </div>
         <div className="bar">
-          <div className="bar-fill blue" style={{ width: `${upload.pct}%` }} />
+          <div className="bar-fill" style={{ width: `${upload.pct}%`, background: C.uploaded }} />
         </div>
       </div>
 
@@ -55,7 +58,7 @@ export default function KpiCards({ kpi }) {
             <span className="pending">Pending {processing.pending}</span>
           </div>
           <div className="bar">
-            <div className="bar-fill indigo" style={{ width: `${processing.pct}%` }} />
+            <div className="bar-fill" style={{ width: `${processing.pct}%`, background: C.processed }} />
           </div>
         </div>
       )}

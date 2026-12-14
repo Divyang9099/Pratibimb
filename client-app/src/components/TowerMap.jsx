@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Polyline, Tooltip, useMap } from 'react-leaflet';
-
-const COLORS = { blue: '#4f46e5', green: '#22c55e', yellow: '#eab308', red: '#ef4444', grey: '#94a3b8' };
+import { paletteFor } from '../palette.js';
 
 // Fit the view to all available geometry (route + tower points) once.
 function FitBounds({ points }) {
@@ -14,12 +13,25 @@ function FitBounds({ points }) {
 }
 
 // Map of the powerline route. The grey base line is the KML route; each
-// tower is a coloured dot:
-//   blue   = data processed (only when Data Processing is enabled)
-//   green  = captured & uploaded
-//   yellow = captured, upload pending
-//   red    = pending capture
+// tower is a coloured dot (see palette.js):
+//   Data Processing off: green = captured & uploaded, yellow = captured,
+//                        red = not captured
+//   Data Processing on:  green = processed, amber = uploaded (processing
+//                        pending), yellow = captured, red = not captured
 export default function TowerMap({ towers, route = [], processingEnabled = false }) {
+  const COLORS = paletteFor(processingEnabled).map;
+  const describe = (t) => {
+    if (t.status === 'grey') return t.excluded ? 'Excluded (not a real tower)' : 'Not on the current line';
+    if (processingEnabled) {
+      if (t.status === 'green' || t.status === 'blue') return 'Processed';
+      if (t.status === 'amber') return 'Uploaded, processing pending';
+      if (t.status === 'yellow') return 'Captured, upload pending';
+      return 'Not yet captured';
+    }
+    if (t.status === 'green') return 'Captured & uploaded';
+    if (t.status === 'yellow') return 'Captured, upload pending';
+    return 'Pending';
+  };
   const located = useMemo(
     () => towers.filter((t) => typeof t.lat === 'number' && typeof t.lng === 'number'),
     [towers]
@@ -73,15 +85,7 @@ export default function TowerMap({ towers, route = [], processingEnabled = false
                 Tower {t.number}
                 {t.issueReplace ? ' ⚠ issue' : ''}
                 <br />
-                {t.status === 'grey'
-                  ? t.excluded ? 'Excluded (not a real tower)' : 'Not on the current line'
-                  : t.status === 'blue'
-                  ? 'Captured, uploaded & processed'
-                  : t.status === 'green'
-                  ? 'Captured & uploaded'
-                  : t.status === 'yellow'
-                  ? 'Captured, upload pending'
-                  : 'Pending'}
+                {describe(t)}
               </Tooltip>
             </CircleMarker>
           ))}
@@ -89,8 +93,14 @@ export default function TowerMap({ towers, route = [], processingEnabled = false
       </div>
 
       <div className="map-legend">
-        {processingEnabled && <span><i style={{ background: COLORS.blue }} /> Processed</span>}
-        <span><i style={{ background: COLORS.green }} /> Captured &amp; Uploaded</span>
+        {processingEnabled ? (
+          <>
+            <span><i style={{ background: COLORS.green }} /> Processed</span>
+            <span><i style={{ background: COLORS.amber }} /> Uploaded, Processing Pending</span>
+          </>
+        ) : (
+          <span><i style={{ background: COLORS.green }} /> Captured &amp; Uploaded</span>
+        )}
         <span><i style={{ background: COLORS.yellow }} /> Captured, Upload Pending</span>
         <span><i style={{ background: COLORS.red }} /> Not Yet Captured</span>
         {hasStale && <span><i style={{ background: COLORS.grey }} /> Not On Current Line</span>}
