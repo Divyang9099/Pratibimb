@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Polyline, Tooltip, useMap } from 'react-leaflet';
 
-const COLORS = { green: '#22c55e', yellow: '#eab308', red: '#ef4444', grey: '#94a3b8' };
+const COLORS = { blue: '#4f46e5', green: '#22c55e', yellow: '#eab308', red: '#ef4444', grey: '#94a3b8' };
 
 // Fit the view to all available geometry (route + tower points) once.
 function FitBounds({ points }) {
@@ -15,10 +15,11 @@ function FitBounds({ points }) {
 
 // Map of the powerline route. The grey base line is the KML route; each
 // tower is a coloured dot:
+//   blue   = data processed (only when Data Processing is enabled)
 //   green  = captured & uploaded
 //   yellow = captured, upload pending
 //   red    = pending capture
-export default function TowerMap({ towers, route = [] }) {
+export default function TowerMap({ towers, route = [], processingEnabled = false }) {
   const located = useMemo(
     () => towers.filter((t) => typeof t.lat === 'number' && typeof t.lng === 'number'),
     [towers]
@@ -74,6 +75,8 @@ export default function TowerMap({ towers, route = [] }) {
                 <br />
                 {t.status === 'grey'
                   ? t.excluded ? 'Excluded (not a real tower)' : 'Not on the current line'
+                  : t.status === 'blue'
+                  ? 'Captured, uploaded & processed'
                   : t.status === 'green'
                   ? 'Captured & uploaded'
                   : t.status === 'yellow'
@@ -86,6 +89,7 @@ export default function TowerMap({ towers, route = [] }) {
       </div>
 
       <div className="map-legend">
+        {processingEnabled && <span><i style={{ background: COLORS.blue }} /> Processed</span>}
         <span><i style={{ background: COLORS.green }} /> Captured &amp; Uploaded</span>
         <span><i style={{ background: COLORS.yellow }} /> Captured, Upload Pending</span>
         <span><i style={{ background: COLORS.red }} /> Not Yet Captured</span>

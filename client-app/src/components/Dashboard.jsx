@@ -11,6 +11,8 @@ export default function Dashboard({ data, projectId, accessKey }) {
                         (data.towerIssues && data.towerIssues.length > 0) ||
                         (data.reverts && data.reverts.length > 0);
 
+  const processingEnabled = !!data.project.processingEnabled;
+
   return (
     <div className="dashboard">
       <h2 className="proj-title">{data.project.name}</h2>
@@ -20,14 +22,14 @@ export default function Dashboard({ data, projectId, accessKey }) {
       <div className="grid-2">
         <div className="panel">
           <div className="panel-title">Route Map</div>
-          <TowerMap towers={data.towers} route={data.project.route} />
+          <TowerMap towers={data.towers} route={data.project.route} processingEnabled={processingEnabled} />
         </div>
-        <DailyActivityChart data={data.dailyActivity} />
+        <DailyActivityChart data={data.dailyActivity} processingEnabled={processingEnabled} />
       </div>
 
       <div className="grid-2">
         <PredictionBox prediction={data.prediction} />
-        <CommunicationChart data={data.communication} />
+        <CommunicationChart data={data.communication} processingEnabled={processingEnabled} />
       </div>
 
       {/* Non-working days + field photos — full width */}

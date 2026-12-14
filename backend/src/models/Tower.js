@@ -39,6 +39,12 @@ const towerSchema = new mongoose.Schema(
     uploadedAt: { type: Date },
     uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 
+    // Data Processing (admin-only): the tower's uploaded data has been
+    // processed in the office. Only meaningful once `uploaded` is true.
+    processed: { type: Boolean, default: false },
+    processedAt: { type: Date },
+    processedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+
     issueReplace: { type: Boolean, default: false },
     notes: { type: String, trim: true },
   },

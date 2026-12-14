@@ -37,7 +37,7 @@ function CustomTooltip({ active, payload }) {
   // "3-4, 6-8" — real tower numbers for that stat, not a combined min-max
   // span that would swallow towers touched by the other action only.
   const towersFor = (dataKey) => {
-    const label = dataKey === 'captured' ? entry?.capturedTowerLabel : entry?.uploadedTowerLabel;
+    const label = entry?.[`${dataKey}TowerLabel`];
     if (!label) return '';
     return label.split(', ').map((part) => `T${part}`).join(', ');
   };
@@ -58,7 +58,7 @@ function CustomTooltip({ active, payload }) {
   );
 }
 
-export default function DailyActivityChart({ data }) {
+export default function DailyActivityChart({ data, processingEnabled = false }) {
   return (
     <div className="panel">
       <div className="panel-title">Daily Activity</div>
@@ -86,6 +86,13 @@ export default function DailyActivityChart({ data }) {
               <Cell key={i} fill={entry.nonWorking ? '#e2e8f0' : '#3b82f6'} />
             ))}
           </Bar>
+          {processingEnabled && (
+            <Bar dataKey="processed" name="Processed" fill="#4f46e5" radius={[3, 3, 0, 0]}>
+              {data.map((entry, i) => (
+                <Cell key={i} fill={entry.nonWorking ? '#e2e8f0' : '#4f46e5'} />
+              ))}
+            </Bar>
+          )}
         </BarChart>
       </ResponsiveContainer>
     </div>

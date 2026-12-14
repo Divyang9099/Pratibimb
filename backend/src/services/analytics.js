@@ -48,6 +48,13 @@ export async function buildDashboard(projectId) {
   const capturedDone = captured.length;
   const uploadedDone = uploaded.length;
 
+  // Data Processing module — admin-entered, and only reported to anyone when
+  // switched on for this project. With it off the payload is exactly what it
+  // was before the module existed, so the client dashboard is unchanged.
+  const processingEnabled = !!project.processingEnabled;
+  const processed = processingEnabled ? activeTowers.filter((t) => t.processed) : [];
+  const processedDone = processed.length;
+
   const pct = (done) => (total > 0 ? Math.round((done / total) * 1000) / 10 : 0);
 
   // ---- Acquisition KPI (latest start, and its matching end if closed) ----
@@ -120,7 +127,7 @@ export async function buildDashboard(projectId) {
     .sort({ createdAt: 1, _id: 1 })
     .select('number action date effect')
     .lean();
-  const lastDone = { capture: new Map(), upload: new Map() };
+  const lastDone = { capture: new Map(), upload: new Map(), process: new Map() };
   events.forEach((e) => {
     if (e.effect === 'done') lastDone[e.action].set(e.number, e.date);
     else lastDone[e.action].delete(e.number);
@@ -140,20 +147,26 @@ export async function buildDashboard(projectId) {
     .sort({ date: -1, createdAt: -1 })
     .lean();
 
-  const reverts = revertLogs.map((e) => ({
-    number: e.number,
-    action: e.action,
-    date: e.date,
-    note: e.note || '',
-    pilotName: e.pilot?.name || '',
-  }));
+  const reverts = revertLogs
+    .filter((e) => processingEnabled || e.action !== 'process')
+    .map((e) => ({
+      number: e.number,
+      action: e.action,
+      date: e.date,
+      note: e.note || '',
+      pilotName: e.pilot?.name || '',
+    }));
 
   const dailyMap = new Map();
+  const emptyDay = () => ({
+    captured: 0, uploaded: 0, capturedNumbers: [], uploadedNumbers: [], capturedLabels: [], uploadedLabels: [],
+    ...(processingEnabled ? { processed: 0, processedNumbers: [], processedLabels: [] } : {}),
+  });
   const bump = (dateVal, field, towerNum) => {
     if (!dateVal) return;
     const k = dayKey(dateVal);
     if (!dailyMap.has(k)) {
-      dailyMap.set(k, { date: k, captured: 0, uploaded: 0, capturedNumbers: [], uploadedNumbers: [], capturedLabels: [], uploadedLabels: [], nonWorking: false });
+      dailyMap.set(k, { date: k, ...emptyDay(), nonWorking: false });
     }
     const entry = dailyMap.get(k);
     entry[field] += 1;
@@ -165,12 +178,14 @@ export async function buildDashboard(projectId) {
   const uploadDate = (t) => lastDone.upload.get(t.number) || t.uploadedAt;
   captured.forEach((t) => bump(captureDate(t), 'captured', t.number));
   uploaded.forEach((t) => bump(uploadDate(t), 'uploaded', t.number));
+  const processDate = (t) => lastDone.process.get(t.number) || t.processedAt;
+  processed.forEach((t) => bump(processDate(t), 'processed', t.number));
 
   // Merge non-working days into the activity map (0 towers, labelled by date)
   nonWorkingLogs.forEach((l) => {
     const k = dayKey(l.date);
     if (!dailyMap.has(k)) {
-      dailyMap.set(k, { date: k, captured: 0, uploaded: 0, capturedNumbers: [], uploadedNumbers: [], capturedLabels: [], uploadedLabels: [], nonWorking: true, nonWorkingNote: l.note || '' });
+      dailyMap.set(k, { date: k, ...emptyDay(), nonWorking: true, nonWorkingNote: l.note || '' });
     } else {
       dailyMap.get(k).nonWorking = true;
     }
@@ -223,8 +238,8 @@ export async function buildDashboard(projectId) {
 
   const dailyActivity = [...dailyMap.values()]
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map(({ capturedLabels, uploadedLabels, ...d }) => {
-      const merged = [...d.capturedNumbers, ...d.uploadedNumbers];
+    .map(({ capturedLabels, uploadedLabels, processedLabels, ...d }) => {
+      const merged = [...d.capturedNumbers, ...d.uploadedNumbers, ...(d.processedNumbers || [])];
       const min = merged.length ? Math.min(...merged) : null;
       const max = merged.length ? Math.max(...merged) : null;
       return {
@@ -236,16 +251,20 @@ export async function buildDashboard(projectId) {
             : d.date,
         capturedTowerLabel: compactRanges(capturedLabels),
         uploadedTowerLabel: compactRanges(uploadedLabels),
+        ...(processingEnabled ? { processedTowerLabel: compactRanges(processedLabels) } : {}),
       };
     });
 
   // ---- Cumulative communication chart (capture solid vs upload dashed) ----
   let cumCap = 0;
   let cumUp = 0;
+  let cumProc = 0;
   const communication = dailyActivity.map((d) => {
     cumCap += d.captured;
     cumUp += d.uploaded;
-    return { date: d.date, towerLabel: d.towerLabel, capture: cumCap, upload: cumUp };
+    if (!processingEnabled) return { date: d.date, towerLabel: d.towerLabel, capture: cumCap, upload: cumUp };
+    cumProc += d.processed;
+    return { date: d.date, towerLabel: d.towerLabel, capture: cumCap, upload: cumUp, process: cumProc };
   });
 
   // ---- Prediction box ----
@@ -271,6 +290,19 @@ export async function buildDashboard(projectId) {
     tentativeUploadDate: remainingUploadDays != null ? addDays(new Date(), remainingUploadDays) : null,
   };
 
+  if (processingEnabled) {
+    const processDays = new Set(processed.map((t) => dayKey(processDate(t)))).size;
+    const dailyProcessAvg = processDays ? Math.round((processedDone / processDays) * 10) / 10 : 0;
+    const remainingProcess = Math.max(total - processedDone, 0);
+    const remainingProcessDays = dailyProcessAvg ? Math.ceil(remainingProcess / dailyProcessAvg) : null;
+    Object.assign(prediction, {
+      dailyProcessAvg,
+      remainingProcess,
+      remainingProcessDays,
+      tentativeProcessDate: remainingProcessDays != null ? addDays(new Date(), remainingProcessDays) : null,
+    });
+  }
+
   return {
     project: {
       id: project._id,
@@ -279,11 +311,15 @@ export async function buildDashboard(projectId) {
       kml: project.kml || '',
       route: project.route || [],
       startDate: project.startDate || null,
+      processingEnabled,
     },
     kpi: {
       totalTower: total,
       capture: { done: capturedDone, pending: total - capturedDone, pct: pct(capturedDone) },
       upload: { done: uploadedDone, pending: total - uploadedDone, pct: pct(uploadedDone) },
+      ...(processingEnabled
+        ? { processing: { done: processedDone, pending: Math.max(total - processedDone, 0), pct: pct(processedDone) } }
+        : {}),
       acquisition: {
         start: latestStart
           ? { date: latestStart.date, towerNo: latestStart.towerNo }
@@ -306,12 +342,21 @@ export async function buildDashboard(projectId) {
         captured: t.captured,
         uploaded: t.uploaded,
         issueReplace: t.issueReplace,
+        ...(processingEnabled ? { processed: !!t.processed } : {}),
         // Towers no longer on the line, or manually excluded by an admin as
         // not a real tower, render grey rather than disappearing, so neither
         // case looks like data went missing.
         stale: stale || excluded,
         excluded,
-        status: stale || excluded ? 'grey' : t.captured && t.uploaded ? 'green' : t.captured ? 'yellow' : 'red',
+        status: stale || excluded
+          ? 'grey'
+          : processingEnabled && t.processed
+          ? 'blue'
+          : t.captured && t.uploaded
+          ? 'green'
+          : t.captured
+          ? 'yellow'
+          : 'red',
       };
     }),
     dailyActivity,

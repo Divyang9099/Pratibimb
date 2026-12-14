@@ -17,11 +17,13 @@ function fmtDate(dateStr) {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 }
 
-// Cumulative capture vs upload over time, plotted by date.
-export default function CommunicationChart({ data }) {
+// Cumulative capture vs upload (and processing, when enabled) over time.
+export default function CommunicationChart({ data, processingEnabled = false }) {
   return (
     <div className="panel">
-      <div className="panel-title">Capture vs Upload (cumulative)</div>
+      <div className="panel-title">
+        {processingEnabled ? 'Capture vs Upload vs Processing (cumulative)' : 'Capture vs Upload (cumulative)'}
+      </div>
       <ResponsiveContainer width="100%" height={240}>
         <LineChart data={data} margin={{ bottom: 8 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -56,6 +58,17 @@ export default function CommunicationChart({ data }) {
             strokeDasharray="6 4"
             dot={false}
           />
+          {processingEnabled && (
+            <Line
+              type="monotone"
+              dataKey="process"
+              name="Processed"
+              stroke="#4f46e5"
+              strokeWidth={2}
+              strokeDasharray="2 3"
+              dot={false}
+            />
+          )}
         </LineChart>
       </ResponsiveContainer>
     </div>

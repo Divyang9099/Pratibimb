@@ -9,7 +9,7 @@ function fmtUpdated(iso) {
   return new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-const ACTION_LABEL = { capture: 'Data Capture', upload: 'Data Upload' };
+const ACTION_LABEL = { capture: 'Data Capture', upload: 'Data Upload', process: 'Data Processing' };
 
 export default function NonWorkingDays({ days = [], issues = [], reverts = [] }) {
   const hasNwd = days.length > 0;

@@ -422,6 +422,7 @@ input, select, textarea {
 .kpi b { font-size: 22px; font-weight: 800; }
 .kpi b.green { color: var(--green); }
 .kpi b.blue { color: var(--accent); }
+.kpi b.indigo { color: #4f46e5; }
 
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { useProjectLive } from '../useProjectLive';
 import AdminDataUpdate from './AdminDataUpdate.jsx';
+import AdminProcessing from './AdminProcessing.jsx';
 
 // Admin view of a single project: KPI summary + editable tower table +
 // field logs. The tower table uses soft-select — clicks change local state
@@ -184,7 +185,7 @@ export default function ProjectDetail({ projectId, onBack }) {
 
   const [resetMsg, setResetMsg] = useState('');
   async function resetData() {
-    if (!confirm('Reset ALL tower capture/upload data and delete all field logs for this project? This cannot be undone.')) return;
+    if (!confirm('Reset ALL tower capture/upload/processing data and delete all field logs for this project? This cannot be undone.')) return;
     setResetMsg('Resetting…');
     try {
       await api.post(`/admin/projects/${projectId}/reset-data`);
@@ -197,6 +198,7 @@ export default function ProjectDetail({ projectId, onBack }) {
   }
 
   const [showDataUpdate, setShowDataUpdate] = useState(false);
+  const [showProcessing, setShowProcessing] = useState(false);
 
   const [syncMsg, setSyncMsg] = useState('');
   async function syncKml() {
@@ -224,6 +226,9 @@ export default function ProjectDetail({ projectId, onBack }) {
           <button onClick={() => setShowDataUpdate(v => !v)}>
             {showDataUpdate ? 'Hide Data Update' : 'Data Update'}
           </button>
+          <button onClick={() => setShowProcessing(v => !v)}>
+            {showProcessing ? 'Hide Data Processing' : 'Data Processing'}
+          </button>
           <button className="secondary" onClick={syncKml}>
             Sync KML → map
           </button>
@@ -240,6 +245,14 @@ export default function ProjectDetail({ projectId, onBack }) {
 
       {showDataUpdate && (
         <AdminDataUpdate projectId={projectId} onSaved={loadAll} />
+      )}
+
+      {showProcessing && (
+        <AdminProcessing
+          projectId={projectId}
+          enabled={!!dash.project.processingEnabled}
+          onSaved={loadAll}
+        />
       )}
 
       <div className="kpi-strip">
@@ -259,6 +272,14 @@ export default function ProjectDetail({ projectId, onBack }) {
             {k.upload.done} ({k.upload.pct}%)
           </b>
         </div>
+        {k.processing && (
+          <div className="kpi">
+            <span>Processed</span>
+            <b className="indigo">
+              {k.processing.done} ({k.processing.pct}%)
+            </b>
+          </div>
+        )}
         <div className="kpi">
           <span>Capture avg/day</span>
           <b>{dash.prediction.dailyCaptureAvg}</b>

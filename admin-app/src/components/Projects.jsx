@@ -23,6 +23,7 @@ export default function Projects() {
     kml: '',
     generateTowers: true,
     requirePhoto: true,
+    processingEnabled: false,
   });
   const [msg, setMsg] = useState('');
   const [notice, setNotice] = useState('');
@@ -49,7 +50,7 @@ export default function Projects() {
     }
     try {
       await api.post('/admin/projects', { ...form, totalTowers: Number(form.totalTowers) });
-      setForm({ name: '', client: '', totalTowers: 20, startDate: today(), kml: '', generateTowers: true, requirePhoto: true });
+      setForm({ name: '', client: '', totalTowers: 20, startDate: today(), kml: '', generateTowers: true, requirePhoto: true, processingEnabled: false });
       load();
     } catch (e2) {
       setMsg(e2.response?.data?.error || 'Failed');
@@ -74,6 +75,7 @@ export default function Projects() {
       startDate: p.startDate ? new Date(p.startDate).toISOString().slice(0, 10) : '',
       active: p.active,
       requirePhoto: p.requirePhoto !== false,
+      processingEnabled: !!p.processingEnabled,
     });
   }
 
@@ -85,6 +87,7 @@ export default function Projects() {
       startDate: editForm.startDate || undefined,
       active: editForm.active,
       requirePhoto: editForm.requirePhoto,
+      processingEnabled: editForm.processingEnabled,
     };
     await api.put(`/admin/projects/${id}`, body);
     setEditingId(null);
@@ -180,6 +183,14 @@ export default function Projects() {
           />
           Require a field photo from the pilot on Start &amp; End Day
         </label>
+        <label className="checkrow">
+          <input
+            type="checkbox"
+            checked={form.processingEnabled}
+            onChange={(e) => setForm({ ...form, processingEnabled: e.target.checked })}
+          />
+          Data Processing — admin records processing progress and the client sees it
+        </label>
         {msg && <div className="error">{msg}</div>}
         <button type="submit">Create project</button>
       </form>
@@ -209,6 +220,9 @@ export default function Projects() {
                     </label>
                     <label className="checkrow sm">
                       <input type="checkbox" checked={editForm.requirePhoto} onChange={(e) => setEditForm({ ...editForm, requirePhoto: e.target.checked })} /> Photo
+                    </label>
+                    <label className="checkrow sm">
+                      <input type="checkbox" checked={editForm.processingEnabled} onChange={(e) => setEditForm({ ...editForm, processingEnabled: e.target.checked })} /> Processing
                     </label>
                     <button onClick={() => saveEdit(p._id)}>Save</button>
                     <button className="ghost" onClick={() => setEditingId(null)}>Cancel</button>

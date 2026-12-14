@@ -1,12 +1,13 @@
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
-// The four headline KPIs across the top of the client dashboard.
+// The headline KPIs across the top of the client dashboard. The Data
+// Processing card only exists when the module is enabled for the project.
 export default function KpiCards({ kpi }) {
-  const { totalTower, capture, upload, acquisition } = kpi;
+  const { totalTower, capture, upload, processing, acquisition } = kpi;
 
   return (
-    <div className="kpi-row">
+    <div className={`kpi-row${processing ? ' five' : ''}`}>
       <div className="kpi-card">
         <div className="kpi-label">Total Towers</div>
         <div className="kpi-value">{totalTower}</div>
@@ -41,6 +42,23 @@ export default function KpiCards({ kpi }) {
           <div className="bar-fill blue" style={{ width: `${upload.pct}%` }} />
         </div>
       </div>
+
+      {processing && (
+        <div className="kpi-card">
+          <div className="kpi-label">Data Processing</div>
+          <div className="kpi-value">
+            {processing.pct}
+            <span className="pct">%</span>
+          </div>
+          <div className="kpi-sub">
+            <span className="done">Done {processing.done}</span>
+            <span className="pending">Pending {processing.pending}</span>
+          </div>
+          <div className="bar">
+            <div className="bar-fill indigo" style={{ width: `${processing.pct}%` }} />
+          </div>
+        </div>
+      )}
 
       <div className="kpi-card">
         <div className="kpi-label">Current Acquisition Update</div>

@@ -159,6 +159,60 @@ try {
   const bDay = bDash.dailyActivity?.find((d) => d.date === '2026-08-10');
   check('activity tooltip names the suffixed tower', bDay?.capturedTowerLabel === '1A');
 
+  // ---- Data Processing module (admin-only) ----
+  const put = (p, body, token) =>
+    fetch(base + p, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+  const lineC = await Project.create({ name: 'Line C', client: client._id, totalTowers: 4 });
+  await Tower.insertMany(['1', '2', '3', '4'].map((number) => ({
+    project: lineC._id, number, captured: true, uploaded: number !== '4',
+  })));
+  const proc = (rows, date = '2026-08-11', token = adminLogin.token) =>
+    post(`/admin/projects/${lineC._id}/processing`, { date, rows }, token);
+  const cDash = async () => (await get(`/client/dashboard/${lineC._id}?key=TWR-DEMO1234`)).json();
+
+  let cd = await cDash();
+  check('processing off: client sees no processing KPI', cd.kpi.processing === undefined && cd.project.processingEnabled === false);
+  check('processing off: no processing line/prediction', cd.prediction.dailyProcessAvg === undefined);
+  check('processing off: save is refused', (await proc([{ number: '1', processed: true }])).status === 400);
+
+  await put(`/admin/projects/${lineC._id}`, { processingEnabled: true }, adminLogin.token);
+  const cAfter = await Project.findById(lineC._id).lean();
+  check('enabling processing keeps the other project fields', cAfter.processingEnabled === true && cAfter.name === 'Line C' && cAfter.totalTowers === 4);
+
+  check('pilot cannot save processing', (await proc([{ number: '1', processed: true }], '2026-08-11', pilotLogin.token)).status === 403);
+  check('pilot cannot load processing table', (await get(`/admin/projects/${lineC._id}/processing-range?from=1&to=4`, pilotLogin.token)).status === 403);
+
+  const cRange = await (await get(`/admin/projects/${lineC._id}/processing-range?from=1&to=4`, adminLogin.token)).json();
+  check('processing table lists towers with upload state',
+    cRange.rows?.map((r) => `${r.number}:${r.uploaded ? 'U' : '-'}`).join(',') === '1:U,2:U,3:U,4:-');
+
+  const notUp = await proc([{ number: '1', processed: true }, { number: '4', processed: true }]);
+  check('cannot process a tower that is not uploaded', notUp.status === 400 && (await notUp.json()).notUploaded?.includes('4'));
+  check('unknown tower is refused, not created', (await proc([{ number: '99', processed: true }])).status === 400
+    && !(await Tower.exists({ project: lineC._id, number: '99' })));
+
+  check('processing 1-2 saves 2', (await (await proc([{ number: '1', processed: true }, { number: '2', processed: true }])).json()).updated === 2);
+  check('re-saving the same range changes nothing', (await (await proc([{ number: '1', processed: true }, { number: '2', processed: true }], '2026-08-12')).json()).updated === 0);
+
+  cd = await cDash();
+  const cDay = cd.dailyActivity.find((d) => d.date === '2026-08-11');
+  check('client KPI shows 2 of 4 processed (50%)', cd.kpi.processing?.done === 2 && cd.kpi.processing?.pct === 50 && cd.kpi.processing?.pending === 2);
+  check('processed tower is blue on the map', cd.towers.find((t) => t.number === '1')?.status === 'blue');
+  check('daily activity counts processing on its date', cDay?.processed === 2 && cDay?.processedTowerLabel === '1-2');
+  check('re-save did not re-date processing', !cd.dailyActivity.some((d) => d.date === '2026-08-12'));
+  check('cumulative chart has a processing line', cd.communication.at(-1)?.process === 2);
+  check('prediction has processing rate', cd.prediction.dailyProcessAvg === 2 && cd.prediction.remainingProcess === 2);
+
+  check('un-processing without a reason is refused', (await proc([{ number: '2', processed: false }])).status === 400);
+  check('un-processing with a reason works', (await (await proc([{ number: '2', processed: false, revertNote: 'wrong batch' }])).json()).updated === 1);
+  cd = await cDash();
+  check('KPI drops back to 1 processed', cd.kpi.processing.done === 1);
+  check('processing undo is in the history', cd.reverts.some((r) => r.action === 'process' && r.number === '2' && r.note === 'wrong batch'));
+
   // Pilot corrects a tower number after Start Day is already locked in
   const startDay2 = await (
     await post(

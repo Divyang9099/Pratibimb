@@ -13,6 +13,14 @@ export default function PredictionBox({ prediction }) {
     { label: 'Tentative Upload Done', value: fmtDate(p.tentativeUploadDate) },
     { label: 'Remaining Capture Days', value: p.remainingCaptureDays ?? '—' },
     { label: 'Remaining Upload Days', value: p.remainingUploadDays ?? '—' },
+    // Present only when Data Processing is enabled for the project.
+    ...(p.dailyProcessAvg !== undefined
+      ? [
+          { label: 'Daily Processing Avg', value: `${p.dailyProcessAvg} /day` },
+          { label: 'Tentative Processing Done', value: fmtDate(p.tentativeProcessDate) },
+          { label: 'Remaining Processing Days', value: p.remainingProcessDays ?? '—' },
+        ]
+      : []),
   ];
 
   return (

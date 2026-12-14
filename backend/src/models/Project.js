@@ -20,6 +20,10 @@ const projectSchema = new mongoose.Schema(
     active: { type: Boolean, default: true },
     // Whether pilots must attach a field photo on Start/End Day for this project.
     requirePhoto: { type: Boolean, default: true },
+    // Data Processing module: office processing of uploaded data, entered by
+    // admins only. Off by default — a data-acquisition-only client must not
+    // see an empty "0% processed" card on their dashboard.
+    processingEnabled: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

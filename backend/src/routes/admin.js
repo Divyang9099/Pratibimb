@@ -240,7 +240,7 @@ router.get('/projects', async (req, res) => {
 });
 
 router.post('/projects', async (req, res) => {
-  const { name, client, totalTowers, kml, description, startDate, generateTowers, requirePhoto } = req.body || {};
+  const { name, client, totalTowers, kml, description, startDate, generateTowers, requirePhoto, processingEnabled } = req.body || {};
   if (!name || !client) return res.status(400).json({ error: 'name and client are required' });
 
   const project = await Project.create({
@@ -251,6 +251,7 @@ router.post('/projects', async (req, res) => {
     description,
     startDate: startDate ? new Date(startDate) : undefined,
     requirePhoto: requirePhoto !== false,
+    processingEnabled: processingEnabled === true,
   });
 
   // Optionally pre-create Tower docs numbered 1..totalTowers.
@@ -277,9 +278,14 @@ router.post('/projects', async (req, res) => {
 // preview-then-confirm flow (see /projects/:id/kml/* below) so a wrong file
 // can never be applied by an incidental project edit.
 router.put('/projects/:id', async (req, res) => {
-  const { name, totalTowers, description, startDate, active, requirePhoto } = req.body || {};
-  const set = { name, totalTowers, description, startDate, active };
+  const { name, totalTowers, description, startDate, active, requirePhoto, processingEnabled } = req.body || {};
+  // Only fields the request actually sends are written, so a one-field
+  // update (e.g. switching Data Processing on) can't blank the others.
+  const set = Object.fromEntries(
+    Object.entries({ name, totalTowers, description, startDate, active }).filter(([, v]) => v !== undefined)
+  );
   if (requirePhoto != null) set.requirePhoto = requirePhoto;
+  if (processingEnabled != null) set.processingEnabled = !!processingEnabled;
   const project = await Project.findByIdAndUpdate(
     req.params.id,
     { $set: set },
@@ -364,6 +370,9 @@ router.post('/projects/:id/reset-data', async (req, res) => {
         uploadedAt: null,
         capturedBy: null,
         uploadedBy: null,
+        processed: false,
+        processedAt: null,
+        processedBy: null,
       },
     }
   );
@@ -474,6 +483,134 @@ router.post('/projects/:id/data-update', async (req, res) => {
   } catch (err) {
     console.error('POST /projects/:id/data-update error:', err);
     res.status(500).json({ error: err.message || 'Failed to save data update' });
+  }
+});
+
+/* -------------------------- Data Processing ------------------------- */
+// Admin-only (this whole router requires role=admin). Records which towers'
+// uploaded data has been processed in the office, so the client can follow
+// processing progress. Pilots have no route to any of this.
+
+// Towers in a From–To range for the processing table. Only towers on the
+// current line count; a tower is processable only once its data is uploaded.
+router.get('/projects/:id/processing-range', async (req, res) => {
+  try {
+    const projectId = req.params.id;
+    const from = parseInt(req.query.from, 10);
+    const to = parseInt(req.query.to, 10);
+    if (Number.isNaN(from) || Number.isNaN(to) || from > to) {
+      return res.status(400).json({ error: 'Provide a valid from <= to range' });
+    }
+    if (to - from > 1000) {
+      return res.status(400).json({ error: 'Range too large (max 1000 towers)' });
+    }
+    const project = await Project.findById(projectId).select('processingEnabled').lean();
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+
+    const towers = await towersInRange(projectId, from, to, 'uploaded processed inKml excluded');
+    const rows = towers
+      .filter((t) => t.inKml !== false && !t.excluded)
+      .map((t) => ({
+        number: t.number,
+        uploaded: !!t.uploaded,
+        processed: !!t.processed,
+        alreadyProcessed: !!t.processed,
+      }));
+    res.json({ rows, processingEnabled: !!project.processingEnabled });
+  } catch (err) {
+    console.error('GET /projects/:id/processing-range error:', err);
+    res.status(500).json({ error: 'Failed to load towers' });
+  }
+});
+
+// Save the processing table. Rows: [{ number, processed, revertNote? }].
+// Rules: the module must be on for the project; only existing towers on the
+// line (never creates one); a tower must be uploaded before it can be marked
+// processed; un-marking an already-processed tower needs a reason. Only real
+// state changes are written and logged, so re-saving an overlapping range
+// never re-dates earlier work.
+router.post('/projects/:id/processing', async (req, res) => {
+  try {
+    const projectId = req.params.id;
+    const { date, rows } = req.body || {};
+    if (!Array.isArray(rows)) return res.status(400).json({ error: 'rows[] is required' });
+
+    const project = await Project.findById(projectId).select('processingEnabled').lean();
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+    if (!project.processingEnabled) {
+      return res.status(400).json({ error: 'Data Processing is not enabled for this project' });
+    }
+
+    const when = date ? new Date(date) : new Date();
+    if (Number.isNaN(when.getTime())) return res.status(400).json({ error: 'Invalid date' });
+
+    const numbers = rows.map((r) => String(r.number));
+    const existing = await Tower.find({ project: projectId, number: { $in: numbers } })
+      .select('number uploaded processed inKml excluded')
+      .lean();
+    const byNumber = new Map(existing.map((t) => [t.number, t]));
+
+    const unknown = numbers.filter((n) => {
+      const t = byNumber.get(n);
+      return !t || t.inKml === false || t.excluded;
+    });
+    if (unknown.length) {
+      return res.status(400).json({ error: `Tower ${unknown.join(', ')} is not on this project's line.` });
+    }
+
+    const changes = rows
+      .map((r) => ({ row: r, prev: byNumber.get(String(r.number)), next: !!r.processed }))
+      .filter(({ prev, next }) => next !== !!prev.processed);
+
+    const notUploaded = changes.filter(({ prev, next }) => next && !prev.uploaded).map(({ prev }) => prev.number);
+    if (notUploaded.length) {
+      return res.status(400).json({
+        error: `Tower ${notUploaded.join(', ')} ${notUploaded.length > 1 ? 'are' : 'is'} not uploaded yet, so it cannot be marked processed.`,
+        notUploaded,
+      });
+    }
+
+    const missingReason = changes
+      .filter(({ row, next }) => !next && !String(row.revertNote || '').trim())
+      .map(({ prev }) => prev.number);
+    if (missingReason.length) {
+      return res.status(400).json({
+        error: `A reason is required to un-mark already-processed work (tower ${missingReason.join(', ')}).`,
+        needsRevertReason: missingReason,
+      });
+    }
+
+    const ops = changes.map(({ prev, next }) => ({
+      updateOne: {
+        filter: { project: projectId, number: prev.number },
+        update: {
+          $set: next
+            ? { processed: true, processedAt: when, processedBy: req.user._id }
+            : { processed: false, processedAt: null, processedBy: null },
+        },
+      },
+    }));
+    const events = changes.map(({ row, prev, next }) => ({
+      project: projectId,
+      number: prev.number,
+      pilot: req.user._id,
+      action: 'process',
+      effect: next ? 'done' : 'revert',
+      date: when,
+      note: next ? '' : String(row.revertNote).trim(),
+    }));
+
+    if (ops.length) await Tower.bulkWrite(ops);
+    if (events.length) await TowerEvent.insertMany(events);
+    notifyProjectUpdate(projectId);
+    res.json({
+      updated: ops.length,
+      processed: changes.filter((c) => c.next).length,
+      unprocessed: changes.filter((c) => !c.next).length,
+    });
+  } catch (err) {
+    console.error('POST /projects/:id/processing error:', err);
+    res.status(500).json({ error: err.message || 'Failed to save processing' });
   }
 });
 
