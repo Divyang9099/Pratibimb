@@ -200,6 +200,25 @@ export default function ProjectDetail({ projectId, onBack }) {
   const [showDataUpdate, setShowDataUpdate] = useState(false);
   const [showProcessing, setShowProcessing] = useState(false);
 
+  // Whether this project's client dashboard shows Data Processing. Turning
+  // it off only hides it from the client; recorded processing is kept and
+  // comes back if it's turned on again.
+  const [procBusy, setProcBusy] = useState(false);
+  const [procErr, setProcErr] = useState('');
+  async function setProcessingEnabled(on) {
+    setProcBusy(true);
+    setProcErr('');
+    try {
+      await api.put(`/admin/projects/${projectId}`, { processingEnabled: on });
+      if (!on) setShowProcessing(false);
+      await loadAll();
+    } catch (e) {
+      setProcErr(e.response?.data?.error || 'Failed to update');
+    } finally {
+      setProcBusy(false);
+    }
+  }
+
   const [syncMsg, setSyncMsg] = useState('');
   async function syncKml() {
     setSyncMsg('Syncing…');
@@ -226,9 +245,11 @@ export default function ProjectDetail({ projectId, onBack }) {
           <button onClick={() => setShowDataUpdate(v => !v)}>
             {showDataUpdate ? 'Hide Data Update' : 'Data Update'}
           </button>
-          <button onClick={() => setShowProcessing(v => !v)}>
-            {showProcessing ? 'Hide Data Processing' : 'Data Processing'}
-          </button>
+          {dash.project.processingEnabled && (
+            <button onClick={() => setShowProcessing(v => !v)}>
+              {showProcessing ? 'Hide Data Processing' : 'Data Processing'}
+            </button>
+          )}
           <button className="secondary" onClick={syncKml}>
             Sync KML → map
           </button>
@@ -241,6 +262,27 @@ export default function ProjectDetail({ projectId, onBack }) {
             Delete project
           </button>
         </div>
+      </div>
+
+      <div className={`proc-toggle${dash.project.processingEnabled ? ' on' : ''}`}>
+        <label className="checkrow">
+          <input
+            type="checkbox"
+            checked={!!dash.project.processingEnabled}
+            disabled={procBusy}
+            onChange={(e) => setProcessingEnabled(e.target.checked)}
+          />
+          <span>
+            <b>Show Data Processing to client</b>
+            <span className="proc-state">{procBusy ? 'Saving…' : dash.project.processingEnabled ? 'ON' : 'OFF'}</span>
+          </span>
+        </label>
+        <span className="muted proc-hint">
+          {dash.project.processingEnabled
+            ? 'The client dashboard shows the Data Processing card, map colour and charts. Use the Data Processing button above to mark towers.'
+            : 'Off: the client dashboard does not show Data Processing. Turn on to record processing and show it to the client.'}
+        </span>
+        {procErr && <span className="error">{procErr}</span>}
       </div>
 
       {showDataUpdate && (

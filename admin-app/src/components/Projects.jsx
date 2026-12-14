@@ -189,7 +189,7 @@ export default function Projects() {
             checked={form.processingEnabled}
             onChange={(e) => setForm({ ...form, processingEnabled: e.target.checked })}
           />
-          Data Processing — admin records processing progress and the client sees it
+          Show Data Processing to client (admin marks processed towers; client sees progress)
         </label>
         {msg && <div className="error">{msg}</div>}
         <button type="submit">Create project</button>
@@ -203,6 +203,7 @@ export default function Projects() {
               <th>Client</th>
               <th>Total Towers</th>
               <th>Start</th>
+              <th>Processing</th>
               <th></th>
             </tr>
           </thead>
@@ -214,15 +215,17 @@ export default function Projects() {
                   <td data-label="Client">{p.client?.name || '—'}</td>
                   <td data-label="Total Towers"><input type="number" value={editForm.totalTowers} onChange={(e) => setEditForm({ ...editForm, totalTowers: e.target.value })} /></td>
                   <td data-label="Start"><input type="date" value={editForm.startDate} onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })} /></td>
+                  <td data-label="Processing">
+                    <label className="checkrow sm">
+                      <input type="checkbox" checked={editForm.processingEnabled} onChange={(e) => setEditForm({ ...editForm, processingEnabled: e.target.checked })} /> Show to client
+                    </label>
+                  </td>
                   <td className="actions">
                     <label className="checkrow sm">
                       <input type="checkbox" checked={editForm.active} onChange={(e) => setEditForm({ ...editForm, active: e.target.checked })} /> Active
                     </label>
                     <label className="checkrow sm">
                       <input type="checkbox" checked={editForm.requirePhoto} onChange={(e) => setEditForm({ ...editForm, requirePhoto: e.target.checked })} /> Photo
-                    </label>
-                    <label className="checkrow sm">
-                      <input type="checkbox" checked={editForm.processingEnabled} onChange={(e) => setEditForm({ ...editForm, processingEnabled: e.target.checked })} /> Processing
                     </label>
                     <button onClick={() => saveEdit(p._id)}>Save</button>
                     <button className="ghost" onClick={() => setEditingId(null)}>Cancel</button>
@@ -234,6 +237,9 @@ export default function Projects() {
                   <td data-label="Client">{p.client?.name || '—'}</td>
                   <td data-label="Total Towers">{p.totalTowers}</td>
                   <td data-label="Start">{p.startDate ? new Date(p.startDate).toLocaleDateString() : '—'}</td>
+                  <td data-label="Processing">
+                    <span className={`proc-badge${p.processingEnabled ? ' on' : ''}`}>{p.processingEnabled ? 'On' : 'Off'}</span>
+                  </td>
                   <td className="actions">
                     <button className="secondary" onClick={() => setSelected(p._id)}>Open</button>
                     <button className="secondary" onClick={() => startEdit(p)}>Edit</button>
@@ -245,7 +251,7 @@ export default function Projects() {
             )}
             {!projects.length && (
               <tr>
-                <td colSpan="5" className="muted center">No projects yet.</td>
+                <td colSpan="6" className="muted center">No projects yet.</td>
               </tr>
             )}
           </tbody>
