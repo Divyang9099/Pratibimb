@@ -24,8 +24,8 @@ export default function TowerMap({ towers, route = [], processingEnabled = false
     if (t.status === 'grey') return t.excluded ? 'Excluded (not a real tower)' : 'Not on the current line';
     if (processingEnabled) {
       if (t.status === 'green' || t.status === 'blue') return 'Processed';
-      if (t.status === 'amber') return 'Uploaded, processing pending';
-      if (t.status === 'yellow') return 'Captured, upload pending';
+      if (t.status === 'amber') return 'Uploaded';
+      if (t.status === 'yellow') return 'Captured';
       return 'Not yet captured';
     }
     if (t.status === 'green') return 'Captured & uploaded';
@@ -96,12 +96,15 @@ export default function TowerMap({ towers, route = [], processingEnabled = false
         {processingEnabled ? (
           <>
             <span><i style={{ background: COLORS.green }} /> Processed</span>
-            <span><i style={{ background: COLORS.amber }} /> Uploaded, Processing Pending</span>
+            <span><i style={{ background: COLORS.amber }} /> Uploaded</span>
+            <span><i style={{ background: COLORS.yellow }} /> Captured</span>
           </>
         ) : (
-          <span><i style={{ background: COLORS.green }} /> Captured &amp; Uploaded</span>
+          <>
+            <span><i style={{ background: COLORS.green }} /> Captured &amp; Uploaded</span>
+            <span><i style={{ background: COLORS.yellow }} /> Captured, Upload Pending</span>
+          </>
         )}
-        <span><i style={{ background: COLORS.yellow }} /> Captured, Upload Pending</span>
         <span><i style={{ background: COLORS.red }} /> Not Yet Captured</span>
         {hasStale && <span><i style={{ background: COLORS.grey }} /> Not On Current Line</span>}
       </div>
