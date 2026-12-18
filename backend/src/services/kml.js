@@ -97,7 +97,13 @@ export function compareTowerNumbers(a, b) {
 }
 
 // "N/M" (e.g. "2/1", "AP164/2") -> { base: "N", sub: "M" }, else null.
+// A lettered base works the same way: "7A/1" -> { base: "7A", sub: "1" }.
+const LETTERED_SUB = /(\d+)([A-Za-z])\s*\/\s*(\d+)/;
 function subNumberOf(label) {
+  const lm = stripCdata(label).match(LETTERED_SUB);
+  if (lm) {
+    return { base: lm[1].replace(/^0+(?=\d)/, '') + lm[2].toUpperCase(), sub: lm[3].replace(/^0+(?=\d)/, '') };
+  }
   const m = stripCdata(label).match(LABEL);
   if (!m || m[2] === undefined) return null;
   return { base: m[1].replace(/^0+(?=\d)/, ''), sub: m[2].replace(/^0+(?=\d)/, '') };

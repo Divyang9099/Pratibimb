@@ -129,6 +129,12 @@ const koppal = parseKml(`<kml><Document>
 </Document></kml>`);
 check('N/M without a plain N still collapses to N (first wins)',
   koppal.towers.map((t) => `${t.number}@${t.lng}`).join(',') === '2@1,3@4,1@5');
+// --- Lettered base with a sub-number: "7A/1" next to "AP7A" is its own tower ---
+const lettered = parseKml(`<kml><Document>
+  ${pm('AP7', 1)}${pm('7/3', 2)}${pm('AP7A', 3)}${pm('7A/1', 4)}${pm('LOC-1D/1', 5)}${pm('AP8', 6)}
+</Document></kml>`);
+check('NA/M next to a plain NA keeps its full identity; without one it collapses',
+  lettered.towers.map((t) => t.number).join(',') === '7,7/3,7A,7A/1,1D,8');
 check('towerNumberFrom: "0" stays "0"', towerNumberFrom('0') === '0');
 check('towerNumberFrom: no digits -> null', towerNumberFrom('Substation') === null);
 
